@@ -49,11 +49,18 @@ namespace AppForSEII.UIT.InscribirseClases {
             //select the tipo de deporte from the dropdown menu
             selectTipoDeporte.SelectByText(tipoDeporteSelected);
 
+            //borramos lo que hubiera en el monitor de un filtro anterior antes de escribir
+            _monitor().SendKeys(Keys.Control + "a");
+            _monitor().SendKeys(Keys.Delete);
             _monitor().SendKeys(monitorFilter);
 
             //the fecha is optional
             if (fecha != null)
                 _fecha().SendKeys(fecha.Value.ToString("dd/MM/yyyy"));
+            else
+                //borramos la fecha que hubiera de un filtro anterior
+                ((IJavaScriptExecutor)_driver).ExecuteScript(
+                    "arguments[0].value=''; arguments[0].dispatchEvent(new Event('change'));", _fecha());
 
             WaitForBeingClickable(_searchClasesBy);
             _searchClasesButton().Click();
@@ -78,6 +85,49 @@ namespace AppForSEII.UIT.InscribirseClases {
         public void ModifyCarrito(int claseId) {
             WaitForBeingClickable(By.Id($"claseSelected_{claseId}"));
             _driver.FindElement(By.Id($"claseSelected_{claseId}")).Click();
+        }
+
+        //comprueba que en el carrito están justo esas clases (botón Quitar con id claseSelected_<Id>)
+        public bool CheckClasesEnCarrito(List<int> claseIds) {
+            //esperamos a que el carrito tenga tantas clases como esperamos
+            var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+            try {
+                wait.Until(d => d.FindElements(By.CssSelector("[id^='claseSelected_']")).Count == claseIds.Count);
+            }
+            catch (WebDriverTimeoutException) {
+                _output.WriteLine($"Error: el carrito no tiene {claseIds.Count} clases");
+                return false;
+            }
+            //y comprobamos que son justo esas clases
+            foreach (var claseId in claseIds) {
+                if (_driver.FindElements(By.Id($"claseSelected_{claseId}")).Count == 0) {
+                    _output.WriteLine($"Error: la clase {claseId} no está en el carrito");
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        //la página muestra "No hay clases con plazas disponibles." en un <p> sin id,
+        //así que buscamos el texto en la página
+        public bool CheckNoHayClases(string expectedMessage) {
+            var wait = new WebDriverWait(_driver, TimeSpan.FromSeconds(10));
+            try {
+                return wait.Until(d => {
+                    try {
+                        //no hay tabla de clases y el mensaje aparece en la página
+                        return d.FindElements(_tableOfClasesBy).Count == 0
+                            && d.FindElement(By.TagName("body")).Text.Contains(expectedMessage);
+                    }
+                    catch (StaleElementReferenceException) {
+                        return false; //la página ha cambiado mientras mirábamos, se reintenta
+                    }
+                });
+            }
+            catch (WebDriverTimeoutException) {
+                _output.WriteLine($"Error: no aparece el mensaje '{expectedMessage}'");
+                return false;
+            }
         }
 
         public bool CheckListOfClases(List<string[]> expectedClases) {
