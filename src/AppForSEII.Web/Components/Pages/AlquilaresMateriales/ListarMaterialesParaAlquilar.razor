@@ -1,0 +1,241 @@
+@* ==========================================================================
+   ARCHIVO: AppForSEII.Web/Components/Pages/Alquileres/ListMaterialesForAlquilar.razor
+   TAREA 1 ("Desarrollar UI Select") - Caso de uso "Alquilar material"
+   Cubre: flujo básico pasos 2, 3 y 4 + FA0, FA1, FA3, FA4
+   ========================================================================== *@
+@page "/alquileres/listmaterialesforalquilar"
+@* Si en Components/App.razor tienes <Routes /> SIN @rendermode, descomenta la línea siguiente.
+   Si ya tienes <Routes @rendermode="InteractiveServer" />, déjala comentada. *@
+@* @rendermode InteractiveServer *@
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+
+@attribute [Authorize]
+@inject IAppForSEIIAPIClient apiservice
+@inject AlquilerMaterialStateContainer alquilerState
+@inject NavigationManager navigation
+
+<PageTitle>Alquilar material</PageTitle>
+
+<div class="container">
+    <h3>Seleccionar material para alquilar</h3>
+
+    @* Error al conectar con la API o filtro no válido *@
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" id="ErrorAlert">@errorMessage</div>
+    }
+
+    @* FA1 (paso 3): el material no está disponible -> se notifica al usuario *@
+    @if (!string.IsNullOrEmpty(avisoStock))
+    {
+        <div class="alert alert-warning" id="NoDisponibleAlert">@avisoStock</div>
+    }
+
+    @* FA0 (paso 2): filtrar por precio menor al indicado y por tipo de material *@
+    <div class="row mb-3">
+        <div class="col-md-4">
+            <div class="form-floating">
+                <input type="number" step="0.5" min="0" class="form-control" id="precioMaximo"
+                       @bind="precioMaximo" placeholder="Precio máximo" />
+                <label for="precioMaximo">Precio máximo (€)</label>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="form-floating">
+                <input type="number" class="form-control" id="idTipoMaterial"
+                       @bind="idTipoMaterial" placeholder="ID Tipo Material" />
+                <label for="idTipoMaterial">ID Tipo Material (opcional)</label>
+            </div>
+        </div>
+        <div class="col-md-4 d-flex align-items-center gap-2">
+            <button class="btn btn-primary" id="SearchMateriales" @onclick="SearchMateriales">Buscar</button>
+            <button class="btn btn-outline-secondary" id="ClearFilters" @onclick="ClearFilters">Limpiar</button>
+        </div>
+    </div>
+
+    <div class="row">
+        @* Paso 2 del flujo básico: listado de materiales para alquilar *@
+        <div class="col-md-8">
+            @if (materiales == null)
+            {
+                <p><em>Cargando materiales disponibles...</em></p>
+            }
+            else if (!materiales.Any())
+            {
+                <div class="alert alert-warning" id="NoMaterialesAlert">
+                    No hay materiales disponibles para alquilar con los criterios seleccionados.
+                </div>
+            }
+            else
+            {
+                <table class="table table-striped table-hover" id="TableOfMateriales">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Tipo</th>
+                            <th>Deporte</th>
+                            <th>Stock</th>
+                            <th>Precio / ud.</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var mat in materiales)
+                        {
+                            <tr>
+                                <td>@mat.Nombre</td>
+                                <td>@mat.TipoMaterial</td>
+                                <td>@mat.TipoDeporte</td>
+                                <td>@mat.Cantidad</td>
+                                <td>@mat.Precio.ToString("0.00") €</td>
+                                <td>
+                                    @* Paso 3: añadir al carrito (si no hay stock, FA1 avisa) *@
+                                    <button class="btn btn-sm btn-success"
+                                            id="materialToRent_@mat.IdMaterial"
+                                            @onclick="() => AddMaterial(mat)">
+                                        Añadir
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @* Carrito de alquiler (datos guardados en AlquilerMaterialStateContainer) *@
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Carrito de alquiler</strong>
+                    <span class="badge bg-primary">@alquiler.Materiales.Sum(m => m.Cantidad) uds.</span>
+                </div>
+                <div class="card-body">
+                    @if (!alquiler.Materiales.Any())
+                    {
+                        <p class="text-muted">Aún no has seleccionado ningún material.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group mb-3">
+                            @foreach (var item in alquiler.Materiales)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>@item.NombreMaterial</strong><br />
+                                        <small>@item.Cantidad x @item.Precio.ToString("0.00") €</small>
+                                    </div>
+                                    @* FA4: borrar del carrito, el precio se actualiza solo *@
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            id="removeMaterial_@item.IdMaterial"
+                                            @onclick="() => RemoveMaterial(item)">
+                                        Quitar
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+
+                        @* Paso 3: precio actualizado *@
+                        <div class="d-flex justify-content-between mb-3">
+                            <strong>Total:</strong>
+                            <strong id="PrecioTotal">@alquiler.PrecioTotal.ToString("0.00") €</strong>
+                        </div>
+                    }
+
+                    <div class="d-grid gap-2">
+                        @* Paso 4: "Realizar alquiler"
+                           FA3: si el carrito está vacío, el botón NO está disponible *@
+                        <button class="btn btn-primary" id="ContinuarAlquiler"
+                                disabled="@(!alquiler.Materiales.Any())"
+                                @onclick="ContinuarAlquiler">
+                            Realizar alquiler
+                        </button>
+                        @if (alquiler.Materiales.Any())
+                        {
+                            <button class="btn btn-outline-secondary btn-sm" id="VaciarCarrito"
+                                    @onclick="() => alquilerState.ClearAlquilerCart()">
+                                Vaciar carrito
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ICollection<MaterialParaAlquilarDTO>? materiales;
+    private double? precioMaximo;      // si el cliente de la API usa decimal?, cámbialo a decimal?
+    private int? idTipoMaterial;
+    private string? errorMessage;
+    private string? avisoStock;
+
+    private AlquilerForCreateDTO alquiler => alquilerState.Alquiler;
+
+    // Paso 2: al entrar en la página se cargan los materiales
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchMateriales();
+    }
+
+    // FA0: búsqueda con los filtros
+    private async Task SearchMateriales()
+    {
+        errorMessage = null;
+        avisoStock = null;
+
+        if (precioMaximo.HasValue && precioMaximo.Value < 0)
+        {
+            errorMessage = "El precio máximo no puede ser negativo.";
+            return;
+        }
+
+        try
+        {
+            materiales = await apiservice.GetMaterialesParaAlquilarAsync(precioMaximo, idTipoMaterial);
+        }
+        catch (ApiException)
+        {
+            materiales = new List<MaterialParaAlquilarDTO>();
+            errorMessage = "Error al conectar con el servidor para obtener los materiales.";
+        }
+    }
+
+    private async Task ClearFilters()
+    {
+        precioMaximo = null;
+        idTipoMaterial = null;
+        await SearchMateriales();
+    }
+
+    // Paso 3 + FA1
+    private void AddMaterial(MaterialParaAlquilarDTO material)
+    {
+        avisoStock = null;
+        if (material.Cantidad <= 0 || GetCantidadEnCarrito(material.IdMaterial) >= material.Cantidad)
+        {
+            avisoStock = $"El material {material.Nombre} no está disponible.";
+            return;
+        }
+        alquilerState.AddMaterialToAlquiler(material, 1);
+    }
+
+    // FA4
+    private void RemoveMaterial(AlquilerItemDTO item)
+    {
+        alquilerState.RemoveMaterialFromAlquiler(item);
+    }
+
+    private int GetCantidadEnCarrito(int idMaterial)
+    {
+        return alquiler.Materiales.FirstOrDefault(m => m.IdMaterial == idMaterial)?.Cantidad ?? 0;
+    }
+
+    // Paso 4: ir al formulario (página CreateAlquiler, se hará después)
+    private void ContinuarAlquiler()
+    {
+        navigation.NavigateTo("/alquileres/createalquiler");
+    }
+}

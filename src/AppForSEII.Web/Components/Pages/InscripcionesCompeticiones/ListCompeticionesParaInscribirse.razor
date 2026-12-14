@@ -1,0 +1,228 @@
+@page "/competiciones/listcompeticionesparainscribirse"
+@rendermode InteractiveServer
+@using AppForSEII.Web
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+@* TODO: volver a activar antes del commit (el CU exige estar conectado como Cliente) *@
+@attribute [Authorize] 
+@inject IAppForSEIIAPIClient apiservice
+@inject InscripcionCompeticionStateContainer inscripcionState
+@inject NavigationManager navigation
+
+<PageTitle>Inscribirse a competiciones</PageTitle>
+
+<div class="container">
+    <h3>Competiciones disponibles</h3>
+
+    @* ---------- Filtros (Flujo Alternativo 1) ---------- *@
+    <div class="row g-2 mb-3 align-items-end">
+        <div class="col-md-4">
+            <label for="selectLugar" class="form-label">Lugar</label>
+            <select id="selectLugar" class="form-select" @bind="lugarSeleccionado">
+                <option value="">Todos</option>
+                @foreach (var lugar in lugares)
+                {
+                    <option value="@lugar">@lugar</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label for="selectTipoDeporte" class="form-label">Tipo de deporte</label>
+            <select id="selectTipoDeporte" class="form-select" @bind="tipoDeporteSeleccionado">
+                <option value="">Todos</option>
+                @foreach (var tipo in tiposDeporte)
+                {
+                    <option value="@tipo">@tipo</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <button id="searchCompeticiones" class="btn btn-primary" @onclick="BuscarCompeticiones">Buscar</button>
+            <button id="limpiarFiltros" class="btn btn-outline-secondary" @onclick="LimpiarFiltros">Limpiar filtros</button>
+        </div>
+    </div>
+
+    @if (errorMessage != null)
+    {
+        <div id="errorApi" class="alert alert-danger">@errorMessage</div>
+    }
+
+    <div class="row">
+        @* ---------- Resultados ---------- *@
+        <div class="col-md-8">
+            @if (competiciones == null)
+            {
+                <p><em>Cargando competiciones...</em></p>
+            }
+            else if (!competiciones.Any())
+            {
+                @* Flujo Alternativo 0 *@
+                <div id="NoCompeticiones" class="alert alert-warning">
+                    @(filtrosActivos
+                        ? "No hay competiciones que cumplan los filtros seleccionados."
+                        : "No hay competiciones con plazas disponibles en este momento.")
+                </div>
+            }
+            else
+            {
+                <table id="TableOfCompeticiones" class="table table-striped table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th>Nombre</th>
+                            <th>Tipo de deporte</th>
+                            <th>Fecha</th>
+                            <th>Lugar</th>
+                            <th class="text-end">Precio</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var competicion in competiciones)
+                        {
+                            var enCarrito = EstaEnCarrito(competicion.Id);
+                            <tr>
+                                <td>@competicion.Nombre</td>
+                                <td>@competicion.TipoDeporte</td>
+                                <td>@competicion.Fecha.ToString("dd/MM/yyyy")</td>
+                                <td>@competicion.Lugar</td>
+                                <td class="text-end">@competicion.Precio.ToString("0.00") €</td>
+                                <td class="text-end">
+                                    <button id="competicionAdd_@competicion.Id"
+                                            class="btn btn-sm @(enCarrito ? "btn-secondary" : "btn-outline-primary")"
+                                            disabled="@enCarrito"
+                                            @onclick="() => AnadirCompeticion(competicion)">
+                                        @(enCarrito ? "Añadida" : "Añadir")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @* ---------- Carrito de competiciones ---------- *@
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between">
+                    <strong>Carrito</strong>
+                    <span id="precioTotal">Total: @inscripcion.PrecioTotal.ToString("0.00") €</span>
+                </div>
+                <ul class="list-group list-group-flush">
+                    @if (!inscripcion.Competiciones.Any())
+                    {
+                        <li class="list-group-item text-muted">No has seleccionado ninguna competición.</li>
+                    }
+                    @foreach (var item in inscripcion.Competiciones.ToList())
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <div>@item.Nombre</div>
+                                <small class="text-muted">
+                                    @item.TipoDeporte · @item.Fecha.ToString("dd/MM/yyyy") · @item.Precio.ToString("0.00") €
+                                </small>
+                            </div>
+                            <button id="competicionRemove_@item.Id" class="btn btn-sm btn-outline-danger"
+                                    @onclick="() => QuitarCompeticion(item)">
+                                Quitar
+                            </button>
+                        </li>
+                    }
+                </ul>
+                <div class="card-body">
+                    @* Flujo Alternativo 3: no se puede continuar con el carrito vacío *@
+                    <button id="inscribirseButton" class="btn btn-success w-100"
+                            disabled="@(!inscripcion.Competiciones.Any())"
+                            @onclick="Inscribirse">
+                        Inscribirse
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ICollection<CompeticionesParaInscribirseDTO>? competiciones;
+    private List<string> lugares = new();
+    private List<string> tiposDeporte = new();
+    private string lugarSeleccionado = "";
+    private string tipoDeporteSeleccionado = "";
+    private bool filtrosActivos;
+    private string? errorMessage;
+
+    // El carrito vive en el StateContainer (Scoped), así que se conserva
+    // al ir y volver de la página de crear inscripción (Flujo Alternativo 5).
+    private InscripcionForCreateDTO inscripcion => inscripcionState.Inscripcion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCompeticiones(null, null);
+
+        // Las opciones de los filtros se sacan de la lista completa inicial
+        if (competiciones != null)
+        {
+            lugares = competiciones
+                .Select(c => c.Lugar)
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .Distinct()
+                .OrderBy(l => l)
+                .ToList();
+
+            tiposDeporte = competiciones
+                .Select(c => c.TipoDeporte)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct()
+                .OrderBy(t => t)
+                .ToList();
+        }
+    }
+
+    private async Task BuscarCompeticiones()
+    {
+        string? lugar = string.IsNullOrEmpty(lugarSeleccionado) ? null : lugarSeleccionado;
+        string? tipo = string.IsNullOrEmpty(tipoDeporteSeleccionado) ? null : tipoDeporteSeleccionado;
+        filtrosActivos = lugar != null || tipo != null;
+
+        await CargarCompeticiones(lugar, tipo);
+    }
+
+    private async Task LimpiarFiltros()
+    {
+        lugarSeleccionado = "";
+        tipoDeporteSeleccionado = "";
+        filtrosActivos = false;
+        await CargarCompeticiones(null, null);
+    }
+
+    private async Task CargarCompeticiones(string? lugar, string? tipoDeporte)
+    {
+        errorMessage = null;
+        try
+        {
+            competiciones = await apiservice.GetCompeticionesParaInscribirseAsync(lugar, tipoDeporte);
+        }
+        catch (ApiException)
+        {
+            // La API ha respondido con error: se muestra la lista vacía (Flujo Alternativo 0)
+            competiciones = new List<CompeticionesParaInscribirseDTO>();
+        }
+        catch (HttpRequestException)
+        {
+            competiciones = new List<CompeticionesParaInscribirseDTO>();
+            errorMessage = "No se ha podido conectar con la API. Comprueba que AppForSEII.API está en ejecución.";
+        }
+    }
+
+    private bool EstaEnCarrito(int idCompeticion) =>
+        inscripcion.Competiciones.Any(c => c.Id == idCompeticion);
+
+    private void AnadirCompeticion(CompeticionesParaInscribirseDTO competicion) =>
+        inscripcionState.AddCompeticionToInscripcion(competicion);
+
+    private void QuitarCompeticion(CompeticionItemDTO item) =>
+        inscripcionState.RemoveCompeticionFromInscripcion(item);
+
+    private void Inscribirse() =>
+        navigation.NavigateTo("/competiciones/createinscripcioncompeticion");
+}

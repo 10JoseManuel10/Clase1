@@ -1,0 +1,53 @@
+GET /api/Material/GetMaterialesParaAlquilar
+precioMaximo: 15.0
+idTipoMaterial: 1
+POST /api/Alquiler/CreateAlquiler
+{
+  "nombreUsuario": "Elena",
+  "apellidosUsuario": "Navarro Martínez",
+  "dni": "12345678A",
+  "telefono": "666555444",
+  "email": "elena.navarro@uclm.es",
+  "metodoPago": 0,
+  "fechaAlquiler": "2026-11-07T10:00:00",
+  "materiales": [
+    {
+      "idMaterial": 1,
+      "nombreMaterial": "",
+      "tipoMaterial": "",
+      "tipoDeporte": "",
+      "cantidad": 2,
+      "precio": 0,
+      "descripcion": "Balones para el partido del fin de semana"
+    }
+  ]
+}
+GET /api/Alquiler/GetAlquiler
+id: 1
+
+
+
+Sprint 3:
+POST /api/Alquiler/CreateAlquiler
+{
+  "nombreUsuario": "Peter", 
+  "apellidosUsuario": "Jackson",
+  "dni": "87654321X",
+  "email": "peter@uclm.es",
+  "telefono": "600987654",
+  "metodoPago": "Tarjeta",
+  "fechaAlquiler": "2026-12-04T10:00:00",
+  "materiales": [
+    {
+      "idMaterial": 1,
+      "nombreMaterial": "Balón de fútbol reglamentario",
+      "tipoMaterial": "Balón",
+      "tipoDeporte": "Fútbol",
+      "cantidad": 2,
+      "precio": 3.50,
+      "descripcion": "Alquiler para partido amistoso"
+    }
+  ]
+}
+--Email: peter@uclm.es
+--Password: OtherPass12$

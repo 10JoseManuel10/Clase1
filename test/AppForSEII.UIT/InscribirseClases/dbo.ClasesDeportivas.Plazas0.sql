@@ -1,0 +1,1 @@
+UPDATE [dbo].[ClasesDeportivas] SET [PlazasDisponibles]=0

@@ -1,0 +1,20 @@
+@startuml
+class Pista {
+    + IdPista : int <<get>> <<set>>
+    + <<required>> NombrePista : string <<get>> <<set>>
+    + NPersonas : int <<get>> <<set>>
+    + Precio : decimal <<get>> <<set>>
+    + Stock : int <<get>> <<set>>
+    + IdTipoDeporte : int <<get>> <<set>>
+    + TipoDeporte : TipoDeporte? <<get>> <<set>>
+    + PistasReservadas : ICollection<PistaReservada> <<get>> <<set>>
+    + Pista()
+    + Pista(idPista:int, nombrePista:string, nPersonas:int, precio:decimal, stock:int, idTipoDeporte:int)
+    + <<override>> Equals(otro:object?) : bool
+    + <<override>> GetHashCode() : int
+}
+class "ICollection`1"<T> {
+}
+Pista --> "TipoDeporte" TipoDeporte
+Pista o-> "PistasReservadas<PistaReservada>" "ICollection`1"
+@enduml

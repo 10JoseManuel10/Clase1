@@ -1,0 +1,278 @@
+@page "/inscripcionclases/createinscripcion"
+@* Igual que en ListClasesParaInscribirse: hace falta para que los botones respondan *@
+@rendermode InteractiveServer
+@inject NavigationManager navigation
+@using AppForSEII.Web.Components.Shared
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+@inject IAppForSEIIAPIClient apiclient
+@inject ILogger<CreateInscripcion> logger
+@inject InscripcionStateContainer inscripcionState
+
+@* Precondición: el usuario debe estar conectado como Cliente *@
+@attribute [Authorize]
+
+<PageTitle>Inscribirse a clases</PageTitle>
+
+<h3>Inscribirse a clases deportivas</h3>
+
+@* inscripcion es el objeto que se edita con el formulario (está en el StateContainer,
+   así no se pierden los datos si el usuario vuelve a seleccionar clases - FA5) *@
+<EditForm Model="inscripcion" OnValidSubmit="OpenDialog">
+    <div class="row">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="row alert alert-danger" id="ValidationError" />
+    </div>
+    @* FA4: mensajes de error (también los que devuelve la API) *@
+    <div class="row alert alert-danger" role="alert" hidden="@hideErrors">
+        <p id="ErrorsShown">Errores: @messageError</p>
+    </div>
+
+    @* Paso 5: datos recuperados del perfil del usuario *@
+    <div class="row g-3">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="inscripcion.NombreUsuario" class="form-control" id="Nombre" />
+                <label for="Nombre">Nombre</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="inscripcion.ApellidosUsuario" class="form-control" id="Apellidos" />
+                <label for="Apellidos">Apellidos</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="inscripcion.Dni" class="form-control" id="Dni" maxlength="9" />
+                <label for="Dni">DNI</label>
+            </div>
+        </div>
+    </div>
+    <div class="row g-3">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="inscripcion.Correo" class="form-control" id="Correo" />
+                <label for="Correo">Email</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="inscripcion.Telefono" class="form-control" id="Telefono" />
+                <label for="Telefono">Teléfono</label>
+            </div>
+        </div>
+    </div>
+
+    @* Paso 5: método de pago y datos del pago (obligatorios) *@
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating">
+                @*desplegable para seleccionar el método de pago*@
+                <InputSelect class="form-select" @bind-Value="@inscripcion.MetodoPago" id="MetodoPago">
+                    <option value="@MetodoPago.Bizum">Bizum</option>
+                    <option value="@MetodoPago.Efectivo">Efectivo</option>
+                    <option value="@MetodoPago.Tarjeta">Tarjeta de crédito/débito</option>
+                    <option value="@MetodoPago.Transferencia">Transferencia</option>
+                    <option value="@MetodoPago.Metalico">Metálico</option>
+                </InputSelect>
+                <label for="MetodoPago">Método de pago</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating">
+                @* el texto de la etiqueta cambia según el método de pago elegido *@
+                <InputText @bind-Value="inscripcion.DatosPago" class="form-control" id="DatosPago" maxlength="50" />
+                <label for="DatosPago">@EtiquetaDatosPago</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating">
+                @* Paso 6: "Guardar". Deshabilitado si no hay clases en el carrito (FA3) *@
+                <button class="btn btn-primary" type="submit" id="Submit" disabled="@inscripcionButtonDisabled">
+                    Guardar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <h4 class="mt-4">Clases seleccionadas</h4>
+    <p>
+        <b>Precio total:</b> <span id="PrecioTotal">@inscripcion.PrecioTotal.ToString("0.00") €</span>
+        @* FA5: volver al paso 2 sin perder la información introducida *@
+        <button class="btn btn-outline-primary" type="button" @onclick="ModifyClases" id="ModifyClases">
+            Modificar clases
+        </button>
+    </p>
+
+    <div class="mh-100 table-responsive">
+        <table class="table table-condensed table-hover" id="TableOfInscripcionItems">
+            <thead>
+                <tr>
+                    <th>Descripción</th>
+                    <th>Tipo de deporte</th>
+                    <th>Monitor</th>
+                    <th>Fecha y hora</th>
+                    <th>Precio</th>
+                    <th>Plazas (máx. 3)</th>
+                    <th>Observaciones</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in inscripcion.ClasesInscritas.ToList()) {
+                    <tr id="ClaseData_@item.ClaseDeportivaId">
+                        <td>@item.Descripcion</td>
+                        <td>@item.TipoDeporte</td>
+                        <td>@item.Monitor</td>
+                        <td>@item.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@item.Precio.ToString("0.00") €</td>
+                        @* Paso 3: plazas (tú + 2 acompañantes como máximo), el precio se actualiza *@
+                        <td style="width:120px">
+                            <InputNumber @bind-Value="item.PlazasReservadas" @bind-Value:after="inscripcionState.ComputeTotalPrice"
+                                         class="form-control" id="@($"plazas_{item.ClaseDeportivaId}")" min="1" max="3" />
+                        </td>
+                        @* Paso 5: observaciones (opcional) para cada clase *@
+                        <td><InputText @bind-Value="item.Observaciones" class="form-control" id="@($"observaciones_{item.ClaseDeportivaId}")" /></td>
+                        @* FA2: eliminar una clase del carrito, el precio se actualiza *@
+                        <td>
+                            <button class="btn btn-outline-danger" type="button" id="@($"removeClase_{item.ClaseDeportivaId}")"
+                                    @onclick="() => inscripcionState.RemoveClaseFromInscripcion(item)">
+                                Quitar
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</EditForm>
+
+@*ventana emergente para preguntar al usuario si quiere realizar la inscripción*@
+@if (DialogIsOpen)
+{
+    <Dialog Caption="Inscribirse a clases"
+            Message="¿Quieres inscribirte en las clases seleccionadas?"
+            OnClose="@OnDialogClose"
+            Type=Dialog.Category.SaveNot>
+    </Dialog>
+}
+
+@code {
+    private string messageError = "";
+    private bool hideErrors { get { return messageError.Length == 0; } }
+    //el botón de guardar estará deshabilitado si no hay clases en el carrito
+    private bool inscripcionButtonDisabled { get { return (inscripcion.ClasesInscritas == null || inscripcion.ClasesInscritas.Count == 0); } }
+    private bool DialogIsOpen;
+
+    private InscripcionClaseForCreateDTO inscripcion => inscripcionState.Inscripcion;
+
+    //texto de la etiqueta de los datos del pago según el método elegido
+    private string EtiquetaDatosPago => inscripcion.MetodoPago switch {
+        MetodoPago.Tarjeta => "Número de tarjeta",
+        MetodoPago.Bizum => "Teléfono del Bizum",
+        MetodoPago.Transferencia => "IBAN de la cuenta",
+        _ => "Datos del pago"
+    };
+
+    private void ModifyClases() {
+        navigation.NavigateTo("/inscripcionclases/listclasesparainscribirse");
+    }
+
+    private void OpenDialog()
+    {
+        messageError = "";
+
+        //FA4: todos estos campos son obligatorios según el caso de uso
+        if (string.IsNullOrWhiteSpace(inscripcion.NombreUsuario))
+            messageError += "(*) El nombre es obligatorio. ";
+        if (string.IsNullOrWhiteSpace(inscripcion.ApellidosUsuario))
+            messageError += "(*) Los apellidos son obligatorios. ";
+        if (string.IsNullOrWhiteSpace(inscripcion.Dni))
+            messageError += "(*) El DNI es obligatorio. ";
+        if (string.IsNullOrWhiteSpace(inscripcion.Correo))
+            messageError += "(*) El email es obligatorio. ";
+        if (string.IsNullOrWhiteSpace(inscripcion.Telefono))
+            messageError += "(*) El teléfono es obligatorio. ";
+        if (string.IsNullOrWhiteSpace(inscripcion.DatosPago))
+            messageError += "(*) Los datos del pago son obligatorios. ";
+
+        if (messageError.Length > 0)
+            return;
+
+        DialogIsOpen = true;
+    }
+
+    private async Task OnDialogClose(bool isOk) {
+
+        DialogIsOpen = false;
+        if (isOk) {
+            //se procesan los datos introducidos por el usuario si son válidos
+            if (inscripcion.ClasesInscritas.Count > 0) {
+                try {
+                    inscripcion.FechaInscripcion = DateTimeOffset.Now;
+                    inscripcionState.ComputeTotalPrice();
+                    var inscrita = await apiclient.CreateInscripcionAsync(inscripcion);
+                    inscripcionState.InscripcionProcessed();
+                    //Paso 7: se muestra el resumen de la inscripción realizada
+                    navigation.NavigateTo($"/inscripcionclases/detailinscripcion?IdInscripcion={inscrita.IdInscripcion}");
+                }
+                catch (ApiException<ValidationProblemDetails> apiexceptionvalidation) {
+
+                    if (apiexceptionvalidation.Result.Errors.Values != null) {
+                        messageError = "";
+                        foreach (var errors in apiexceptionvalidation.Result.Errors.Values)
+                            messageError = string.Join("(*) ", messageError, string.Join(" (*) ", errors));
+                    }
+                }
+                catch (ApiException<string> apiexceptionconflict) {
+                    //409: por ejemplo, la clase se ha quedado sin plazas
+                    messageError = apiexceptionconflict.Result;
+                }
+                catch (ApiException apiexception) {
+                    //se informa al usuario de que hubo otro error al procesar la petición
+                    logger.LogError(apiexception, "Error al crear la inscripción");
+                    messageError = "Error al procesar tu petición, inténtalo de nuevo más tarde.";
+                }
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync() {
+
+        if (authenticationState is not null) {
+            var authState = await authenticationState;
+            var user = authState?.User;
+
+            if (user is not null) {
+                if (user.Identity is not null && user.Identity.IsAuthenticated) {
+                    //Paso 5: datos recuperados del perfil del usuario
+                    if (string.IsNullOrEmpty(inscripcion.Correo))
+                        inscripcion.Correo = user.Identity.Name;
+
+                    var userId = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    if (userId is not null && string.IsNullOrEmpty(inscripcion.NombreUsuario)) {
+                        try {
+                            var perfil = await apiclient.DetailsAsync(userId);
+                            inscripcion.NombreUsuario = perfil.Name;
+                            inscripcion.ApellidosUsuario = perfil.Surname;
+                            inscripcion.Telefono = perfil.PhoneNumber;
+                        }
+                        catch (ApiException) {
+                            //si no se puede leer el perfil, el usuario introduce los datos
+                        }
+                    }
+                }
+            }
+            inscripcion.NombreUsuario = inscripcion.NombreUsuario == null ? "" : inscripcion.NombreUsuario;
+            inscripcion.ApellidosUsuario = inscripcion.ApellidosUsuario == null ? "" : inscripcion.ApellidosUsuario;
+            inscripcion.Dni = inscripcion.Dni == null ? "" : inscripcion.Dni;
+            inscripcion.Telefono = inscripcion.Telefono == null ? "" : inscripcion.Telefono;
+            inscripcion.Correo = inscripcion.Correo == null ? "" : inscripcion.Correo;
+            inscripcion.DatosPago = inscripcion.DatosPago == null ? "" : inscripcion.DatosPago;
+        }
+    }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? authenticationState { get; set; }
+}

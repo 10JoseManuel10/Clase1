@@ -1,0 +1,17 @@
+@startuml
+!include .\\Alquiler.puml
+!include .\\ApplicationUser.puml
+!include .\\ClaseDeportiva.puml
+!include .\\ClaseInscrita.puml
+!include .\\Competicion.puml
+!include .\\CompeticionInscripcion.puml
+!include .\\Inscripcion.puml
+!include .\\Material.puml
+!include .\\MaterialAlquilado.puml
+!include .\\MetodoPago.puml
+!include .\\Pista.puml
+!include .\\PistaReservada.puml
+!include .\\Reserva.puml
+!include .\\TipoDeporte.puml
+!include .\\TipoMaterial.puml
+@enduml

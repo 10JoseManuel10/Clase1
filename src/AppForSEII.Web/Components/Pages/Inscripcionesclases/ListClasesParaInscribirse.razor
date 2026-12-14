@@ -1,0 +1,182 @@
+@page "/inscripcionclases/listclasesparainscribirse"
+@rendermode InteractiveServer
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+@inject IAppForSEIIAPIClient apiservice
+@inject InscripcionStateContainer inscripcionState
+@inject NavigationManager navigation
+
+@* Precondición: el usuario debe estar conectado como Cliente *@
+@attribute [Authorize]
+
+<PageTitle>Inscribirse a clases</PageTitle>
+
+<div class="container">
+    @* 1. Título *@
+    <h3>Seleccionar clases para inscribirse</h3>
+
+    @* 2. Filtros *@
+    <div class="row mb-3">
+        <div class="col-md-3">
+            <label for="selectTipoDeporte" class="form-label">Tipo de deporte</label>
+            <select class="form-select" id="selectTipoDeporte" @bind="tipoDeporteSeleccionado">
+                @* Los ids son los del SeedData de la API *@
+                <option value="0">Todos</option>
+                <option value="1">Fútbol</option>
+                <option value="2">Baloncesto</option>
+                <option value="3">Tenis</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="inputMonitor" class="form-label">Monitor</label>
+            <input type="text" class="form-control" id="inputMonitor" @bind="monitor" />
+        </div>
+        <div class="col-md-3">
+            <label for="inputFecha" class="form-label">Fecha</label>
+            <input type="date" class="form-control" id="inputFecha" @bind="fecha" />
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button class="btn btn-outline-primary" id="searchClases" @onclick="SearchClases">Buscar</button>
+        </div>
+    </div>
+
+    <div class="row">
+        @* 3a. Resultados *@
+        <div class="col-md-8">
+            @if (errorMessage != null)
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            @if (clases == null)
+            {
+                <p>Cargando…</p>
+            }
+            else if (!clases.Any())
+            {
+                <p>No hay clases con plazas disponibles.</p>
+            }
+            else
+            {
+                <table class="table table-hover" id="TableOfClases">
+                    <thead>
+                        <tr>
+                            <th>Descripción</th>
+                            <th>Tipo</th>
+                            <th>Monitor</th>
+                            <th>Fecha y hora</th>
+                            <th>Lugar</th>
+                            <th>Nivel</th>
+                            <th>Plazas</th>
+                            <th>Precio</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var clase in clases)
+                        {
+                            <tr>
+                                <td>@clase.Descripcion</td>
+                                <td>@clase.TipoDeporte</td>
+                                <td>@clase.Monitor</td>
+                                <td>@clase.FechaHora.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@clase.Lugar</td>
+                                <td>@clase.Nivel</td>
+                                <td>@clase.PlazasDisponibles</td>
+                                <td>@clase.PrecioUnitario.ToString("0.00") €</td>
+                                <td>
+                                    <button class="btn btn-primary btn-sm" id="claseToAdd_@clase.Id" @onclick="() => AddClase(clase)">
+                                        Añadir
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        @* 3b. Carrito de clases seleccionadas *@
+        <div class="col-md-4">
+            <h5>Clases seleccionadas</h5>
+            @if (!inscripcion.ClasesInscritas.Any())
+            {
+                <p>Todavía no has seleccionado ninguna clase.</p>
+            }
+            else
+            {
+                <ul class="list-group mb-2">
+                    @foreach (var item in inscripcion.ClasesInscritas)
+                    {
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            @item.Descripcion
+                            <button class="btn btn-outline-danger btn-sm" id="claseSelected_@item.ClaseDeportivaId" @onclick="() => RemoveClase(item)">
+                                Quitar
+                            </button>
+                        </li>
+                    }
+                </ul>
+                <p>Total: @inscripcion.PrecioTotal.ToString("0.00") €</p>
+            }
+        </div>
+    </div>
+
+    @* 4. Acción *@
+    <div class="row">
+        <div class="col">
+            <button class="btn btn-primary" id="inscribirseButton" disabled="@(!inscripcion.ClasesInscritas.Any())" @onclick="Inscribirse">
+                Inscribirse
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ICollection<ClaseDeportivaParaReservarDTO>? clases;
+    private int tipoDeporteSeleccionado = 0;
+    private string? monitor;
+    private DateTime? fecha;
+    private string? errorMessage;
+
+    private InscripcionClaseForCreateDTO inscripcion => inscripcionState.Inscripcion;
+
+    // Al abrir la página se cargan todas las clases disponibles
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchClases();
+    }
+
+    // Llama a GetClasesDeportivas de la API con los filtros elegidos
+    private async Task SearchClases()
+    {
+        errorMessage = null;
+        try
+        {
+            clases = await apiservice.GetClasesDeportivasAsync(
+                tipoDeporteSeleccionado == 0 ? null : tipoDeporteSeleccionado,
+                string.IsNullOrWhiteSpace(monitor) ? null : monitor,
+                fecha);
+        }
+        catch (Exception ex)
+        {
+            clases = new List<ClaseDeportivaParaReservarDTO>();
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void AddClase(ClaseDeportivaParaReservarDTO clase)
+    {
+        inscripcionState.AddClaseToInscripcion(clase);
+    }
+
+    private void RemoveClase(InscripcionItemDTO item)
+    {
+        inscripcionState.RemoveClaseFromInscripcion(item);
+    }
+
+    // Va a la página del formulario de inscripción
+    private void Inscribirse()
+    {
+        navigation.NavigateTo("/inscripcionclases/createinscripcion");
+    }
+}

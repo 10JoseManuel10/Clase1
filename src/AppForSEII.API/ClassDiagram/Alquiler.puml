@@ -1,0 +1,18 @@
+@startuml
+class Alquiler {
+    + IdAlquiler : int <<get>> <<set>>
+    + <<required>> FechaAlquiler : DateTime <<get>> <<set>>
+    + <<required>> MetodoPago : MetodoPago <<get>> <<set>>
+    + <<required>> PrecioTotal : double <<get>> <<set>>
+    + <<virtual>> MaterialesAlquilados : ICollection<MaterialAlquilado> <<get>> <<set>>
+    + Alquiler()
+    + Alquiler(idAlquiler:int, nombreUsuario:string, apellidosUsuario:string, dni:string, numeroTelefono:string, fechaAlquiler:DateTime, metodoPago:MetodoPago, precioTotal:double)
+    + <<override>> Equals(otro:object?) : bool
+    + <<override>> GetHashCode() : int
+}
+class "ICollection`1"<T> {
+}
+Alquiler --> "FechaAlquiler" DateTime
+Alquiler --> "MetodoPago" MetodoPago
+Alquiler o-> "MaterialesAlquilados<MaterialAlquilado>" "ICollection`1"
+@enduml

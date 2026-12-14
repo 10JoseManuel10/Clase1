@@ -1,0 +1,134 @@
+@page "/competiciones/detailinscripcioncompeticion"
+@* Igual que en ListCompeticionesParaInscribirse: hace falta para que el botón responda *@
+@rendermode InteractiveServer
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+@* Precondición: el usuario debe estar conectado *@
+@attribute [Authorize]
+@inject IAppForSEIIAPIClient apiservice
+@inject NavigationManager navigation
+
+<PageTitle>Detalle de la inscripción</PageTitle>
+
+<div class="container">
+    <h3>Inscripción realizada</h3>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" id="ErrorAlert">@errorMessage</div>
+    }
+    else if (inscripcion == null)
+    {
+        <p><em>Cargando inscripción...</em></p>
+    }
+    else
+    {
+        <div class="row">
+            @* Datos del cliente *@
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header"><strong>Datos del cliente</strong></div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Nombre</dt>
+                            <dd class="col-sm-8" id="NombreUsuario">@inscripcion.NombreUsuario</dd>
+
+                            <dt class="col-sm-4">Apellidos</dt>
+                            <dd class="col-sm-8" id="ApellidosUsuario">@inscripcion.ApellidosUsuario</dd>
+
+                            <dt class="col-sm-4">DNI</dt>
+                            <dd class="col-sm-8" id="Dni">@inscripcion.Dni</dd>
+
+                            <dt class="col-sm-4">Email</dt>
+                            <dd class="col-sm-8" id="Correo">@inscripcion.Correo</dd>
+
+                            <dt class="col-sm-4">Teléfono</dt>
+                            <dd class="col-sm-8" id="Telefono">@inscripcion.Telefono</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            @* Datos de la inscripción: cuándo, método de pago y precio total *@
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header"><strong>Datos de la inscripción</strong></div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Nº inscripción</dt>
+                            <dd class="col-sm-8" id="IdInscripcion">@inscripcion.IdInscripcion</dd>
+
+                            <dt class="col-sm-4">Fecha</dt>
+                            <dd class="col-sm-8" id="FechaInscripcion">@inscripcion.FechaInscripcion.ToString("dd/MM/yyyy")</dd>
+
+                            <dt class="col-sm-4">Método de pago</dt>
+                            <dd class="col-sm-8" id="MetodoPago">@inscripcion.MetodoPago</dd>
+
+                            <dt class="col-sm-4">Precio total</dt>
+                            <dd class="col-sm-8" id="PrecioTotal">@PrecioTotal.ToString("0.00") €</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* Competiciones inscritas *@
+        <h5>Competiciones inscritas</h5>
+        <table class="table table-striped" id="TableOfCompeticionesInscritas">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Tipo de deporte</th>
+                    <th>Fecha</th>
+                    <th>Precio</th>
+                    <th>Problemas físicos</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in inscripcion.Competiciones)
+                {
+                    <tr id="Competicion_@c.Id">
+                        <td>@c.Nombre</td>
+                        <td>@c.TipoDeporte</td>
+                        <td>@c.Fecha.ToString("dd/MM/yyyy")</td>
+                        <td>@c.Precio.ToString("0.00") €</td>
+                        <td>@(string.IsNullOrWhiteSpace(c.Observaciones) ? "-" : c.Observaciones)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <button class="btn btn-primary" id="VolverInicio" @onclick='() => navigation.NavigateTo("/")'>
+            Volver al inicio
+        </button>
+    }
+</div>
+
+@code {
+    // Llega en la URL: /competiciones/detailinscripcioncompeticion?IdInscripcion=5
+    [SupplyParameterFromQuery] public int IdInscripcion { get; set; }
+
+    private InscripcionDetailDTO? inscripcion;
+    private string? errorMessage;
+
+    // Por si el GetInscripcion de la API no rellena PrecioTotal, se calcula con las competiciones
+    private double PrecioTotal => inscripcion?.Competiciones.Sum(c => c.Precio) ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            inscripcion = await apiservice.GetInscripcionAsync(IdInscripcion);
+        }
+        catch (ApiException ex)
+        {
+            errorMessage = ex.StatusCode == 404
+                ? $"No existe ninguna inscripción con id {IdInscripcion}."
+                : "No se ha podido recuperar la inscripción.";
+        }
+        catch (HttpRequestException)
+        {
+            errorMessage = "No se ha podido conectar con la API. Comprueba que AppForSEII.API está en ejecución.";
+        }
+    }
+}

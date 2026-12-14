@@ -1,0 +1,263 @@
+    @page "/reservarpista/createreserva"
+    @rendermode InteractiveServer
+    @inject NavigationManager navigation
+    @using AppForSEII.Web.Components.Shared
+    @using AppForSEII.Web.API
+    @using Microsoft.AspNetCore.Authorization
+    @inject IAppForSEIIAPIClient apiclient
+    @inject ILogger<CreateReserva> logger
+    @inject ReservaStateContainer reservaState
+
+    @* Precondición: el usuario debe estar conectado como Cliente *@
+    @attribute [Authorize]
+
+    <h3>Realizar reserva de pistas</h3>
+
+    @* reserva es el objeto que se edita con el formulario (está en el StateContainer,
+    así no se pierden los datos si el usuario vuelve a seleccionar pistas - FA6) *@
+    <EditForm Model="reserva" OnValidSubmit="OpenDialog">
+        <div class="row">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="row alert alert-danger" />
+        </div>
+        @* FA5: mensajes de error (también los que devuelve la API) *@
+        <div class="row alert alert-danger" role="alert" hidden="@hideErrors">
+            <p id="ErrorsShown">Errores: @messageError</p>
+        </div>
+
+        @* Paso 5: datos recuperados del perfil del usuario *@
+        <div class="row g-3">
+            <div class="col-md">
+                <div class="form-floating mb-3">
+                    <InputText @bind-Value="reserva.NombreUsuario" class="form-control" id="Nombre" />
+                    <label for="Nombre">Nombre</label>
+                </div>
+            </div>
+            <div class="col-md">
+                <div class="form-floating mb-3">
+                    <InputText @bind-Value="reserva.ApellidosUsuario" class="form-control" id="Apellidos" />
+                    <label for="Apellidos">Apellidos</label>
+                </div>
+            </div>
+            <div class="col-md">
+                <div class="form-floating mb-3">
+                    <InputText @bind-Value="reserva.Dni" class="form-control" id="Dni" maxlength="9" />
+                    <label for="Dni">DNI</label>
+                </div>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md">
+                <div class="form-floating mb-3">
+                    <InputText @bind-Value="reserva.Email" class="form-control" id="Email" />
+                    <label for="Email">Email</label>
+                </div>
+            </div>
+            <div class="col-md">
+                <div class="form-floating mb-3">
+                    <InputText @bind-Value="reserva.Telefono" class="form-control" id="Telefono" />
+                    <label for="Telefono">Teléfono de contacto</label>
+                </div>
+            </div>
+        </div>
+
+        @* Paso 5: método de pago y datos del pago (obligatorios) *@
+        <div class="row g-2">
+            <div class="col-md">
+                <div class="form-floating">
+                    @*desplegable para seleccionar el método de pago*@
+                    <InputSelect class="form-select" @bind-Value="@reserva.MetodoPago" id="MetodoPago">
+                        <option value="@MetodoPago.Bizum">Bizum</option>
+                        <option value="@MetodoPago.Efectivo">Efectivo</option>
+                        <option value="@MetodoPago.Tarjeta">Tarjeta de crédito/débito</option>
+                        <option value="@MetodoPago.Transferencia">Transferencia</option>
+                        <option value="@MetodoPago.Metalico">Metálico</option>
+                    </InputSelect>
+                    <label for="MetodoPago">Método de pago</label>
+                </div>
+            </div>
+            <div class="col-md">
+                <div class="form-floating">
+                    <InputText @bind-Value="reserva.DatosPago" class="form-control" id="DatosPago" />
+                    <label for="DatosPago">@EtiquetaDatosPago</label>
+                </div>
+            </div>
+            <div class="col-md">
+                <div class="form-floating">
+                    @* Paso 6: "Finalizar". Deshabilitado si no hay pistas en el carrito (FA4) *@
+                    <button class="btn btn-primary" type="submit" id="Submit" disabled="@reservaButtonDisabled">
+                        Finalizar reserva
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <h4 class="mt-4">Pistas seleccionadas</h4>
+        <p>
+            <b>Fecha de la reserva:</b> <span id="FechaReserva">@reserva.FechaReserva.ToString("dd/MM/yyyy")</span>
+            <b>Precio total:</b> <span id="PrecioTotal">@reserva.PrecioTotal.ToString("0.00") €</span>
+            @* FA6: volver al paso 2 sin perder la información introducida *@
+            <button class="btn btn-outline-primary" type="button" @onclick="ModifyPistas" id="ModifyPistas">
+                Modificar pistas
+            </button>
+        </p>
+
+        <div class="mh-100 table-responsive">
+            <table class="table table-condensed table-hover" id="TableOfReservaItems">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Tipo de deporte</th>
+                        <th>Nº de personas</th>
+                        <th>Precio</th>
+                        <th>Observaciones</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in reserva.Pistas.ToList()) {
+                        <tr id="PistaData_@item.IdPista">
+                            <td>@item.NombrePista</td>
+                            <td>@item.TipoDeporte</td>
+                            <td>@item.NPersonas</td>
+                            <td>@item.Precio.ToString("0.00") €</td>
+                            @* Paso 5: observaciones opcionales para cada pista *@
+                            <td><InputText @bind-Value="item.Observaciones" class="form-control" id="@($"observaciones_{item.IdPista}")" /></td>
+                            @* FA3: borrar pistas del carrito, el precio se actualiza *@
+                            <td>
+                                <button class="btn btn-outline-danger" type="button" id="@($"removePista_{item.IdPista}")"
+                                        @onclick="() => reservaState.RemovePistaFromReserva(item)">
+                                    Quitar
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </EditForm>
+
+    @*ventana emergente para preguntar al usuario si quiere realizar la reserva*@
+    @if (DialogIsOpen)
+    {
+        <Dialog Caption="Reservar pistas"
+                Message="¿Quieres realizar la reserva de las pistas seleccionadas?"
+                OnClose="@OnDialogClose"
+                Type=Dialog.Category.SaveNot>
+        </Dialog>
+    }
+
+    @code {
+        private string messageError = "";
+        private bool hideErrors { get { return messageError.Length == 0; } }
+        //el botón de reservar estará deshabilitado si no hay pistas en el carrito (FA4)
+        private bool reservaButtonDisabled { get { return (reserva.Pistas == null || reserva.Pistas.Count == 0); } }
+        private bool DialogIsOpen;
+
+        private ReservaForCreateDTO reserva => reservaState.Reserva;
+
+        //texto de la etiqueta de los datos del pago según el método elegido
+        private string EtiquetaDatosPago => reserva.MetodoPago switch {
+            MetodoPago.Tarjeta => "Número de tarjeta",
+            MetodoPago.Bizum => "Teléfono del Bizum",
+            MetodoPago.Transferencia => "IBAN de la cuenta",
+            _ => "Datos del pago"
+        };
+
+        private void ModifyPistas() {
+            navigation.NavigateTo("/reservarpista/listarpistasparareservar");
+        }
+
+        private void OpenDialog()
+        {
+            messageError = "";
+
+            //FA5: el DTO permite algunos campos vacíos, así que se comprueban aquí
+            if (string.IsNullOrWhiteSpace(reserva.NombreUsuario))
+                messageError += "(*) El nombre es obligatorio. ";
+            if (string.IsNullOrWhiteSpace(reserva.ApellidosUsuario))
+                messageError += "(*) Los apellidos son obligatorios. ";
+            if (string.IsNullOrWhiteSpace(reserva.Email))
+                messageError += "(*) El email es obligatorio. ";
+            if (string.IsNullOrWhiteSpace(reserva.DatosPago))
+                messageError += "(*) Los datos del pago son obligatorios. ";
+
+            if (messageError.Length > 0)
+                return;
+
+            DialogIsOpen = true;
+        }
+
+        private async Task OnDialogClose(bool isOk) {
+
+            DialogIsOpen = false;
+            if (isOk) {
+                //se procesan los datos introducidos por el usuario si son válidos
+                if (reserva.Pistas.Count > 0) {
+                    try {
+                        reserva.PrecioTotal = reserva.Pistas.Sum(p => p.Precio);
+                        var reservada = await apiclient.CreateReservaAsync(reserva);
+                        reservaState.ReservaProcessed();
+                        //Paso 7: se muestra la reserva realizada
+                        navigation.NavigateTo($"/reservarpista/detailsreserva?IdReserva={reservada.IdReserva}");
+                    }
+                    catch (ApiException<ValidationProblemDetails> apiexceptionvalidation) {
+
+                        if (apiexceptionvalidation.Result.Errors.Values != null) {
+                            messageError = "";
+                            foreach (var errors in apiexceptionvalidation.Result.Errors.Values)
+                                messageError = string.Join("(*) ", messageError, string.Join(" (*) ", errors));
+                        }
+                    }
+                    catch (ApiException<string> apiexceptionconflict) {
+                        //error al guardar la reserva en la base de datos (409)
+                        logger.LogError(apiexceptionconflict, "Error al guardar la reserva");
+                        messageError = "Error! Se produjo un error al guardar su reserva, inténtelo de nuevo más tarde.";
+                    }
+                    catch (ApiException apiexception) {
+                        //se informa al usuario de que hubo otro error al procesar la petición
+                        logger.LogError(apiexception, "Error al crear la reserva");
+                        messageError = "Error al procesar tu petición, inténtalo de nuevo más tarde.";
+                    }
+                }
+            }
+        }
+
+        protected override async Task OnInitializedAsync() {
+
+            if (authenticationState is not null) {
+                var authState = await authenticationState;
+                var user = authState?.User;
+
+                if (user is not null) {
+                    if (user.Identity is not null && user.Identity.IsAuthenticated) {
+                        //Paso 5: datos recuperados del perfil del usuario
+                        if (string.IsNullOrEmpty(reserva.Email))
+                            reserva.Email = user.Identity.Name;
+
+                        var userId = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                        if (userId is not null && string.IsNullOrEmpty(reserva.NombreUsuario)) {
+                            try {
+                                var perfil = await apiclient.DetailsAsync(userId);
+                                reserva.NombreUsuario = perfil.Name;
+                                reserva.ApellidosUsuario = perfil.Surname;
+                                reserva.Telefono = perfil.PhoneNumber;
+                            }
+                            catch (ApiException) {
+                                //si no se puede leer el perfil, el usuario introduce los datos
+                            }
+                        }
+                    }
+                }
+                reserva.NombreUsuario = reserva.NombreUsuario == null ? "" : reserva.NombreUsuario;
+                reserva.ApellidosUsuario = reserva.ApellidosUsuario == null ? "" : reserva.ApellidosUsuario;
+                reserva.Dni = reserva.Dni == null ? "" : reserva.Dni;
+                reserva.Telefono = reserva.Telefono == null ? "" : reserva.Telefono;
+                reserva.Email = reserva.Email == null ? "" : reserva.Email;
+                reserva.DatosPago = reserva.DatosPago == null ? "" : reserva.DatosPago;
+            }
+        }
+
+        [CascadingParameter]
+        private Task<AuthenticationState>? authenticationState { get; set; }
+    }

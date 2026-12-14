@@ -1,0 +1,134 @@
+@page "/alquileres/detailalquiler"
+@* Igual que en ListMaterialesForAlquilar: descomenta si App.razor tiene <Routes /> sin @rendermode *@
+@* @rendermode InteractiveServer *@
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+@* Precondición: el usuario debe estar conectado *@
+@attribute [Authorize]
+@inject IAppForSEIIAPIClient apiservice
+@inject NavigationManager navigation
+
+<PageTitle>Detalle del alquiler</PageTitle>
+
+<div class="container">
+    <h3>Alquiler realizado</h3>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" id="ErrorAlert">@errorMessage</div>
+    }
+    else if (alquiler == null)
+    {
+        <p><em>Cargando alquiler...</em></p>
+    }
+    else
+    {
+        <div class="row">
+            @* Datos del cliente *@
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header"><strong>Datos del cliente</strong></div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Nombre</dt>
+                            <dd class="col-sm-8" id="NombreUsuario">@alquiler.NombreUsuario</dd>
+
+                            <dt class="col-sm-4">Apellidos</dt>
+                            <dd class="col-sm-8" id="ApellidosUsuario">@alquiler.ApellidosUsuario</dd>
+
+                            <dt class="col-sm-4">DNI</dt>
+                            <dd class="col-sm-8" id="Dni">@alquiler.Dni</dd>
+
+                            <dt class="col-sm-4">Email</dt>
+                            <dd class="col-sm-8" id="Email">@alquiler.Email</dd>
+
+                            <dt class="col-sm-4">Teléfono</dt>
+                            <dd class="col-sm-8" id="Telefono">@alquiler.Telefono</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            @* Datos del alquiler: cuándo, método de pago y precio total *@
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header"><strong>Datos del alquiler</strong></div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Nº alquiler</dt>
+                            <dd class="col-sm-8" id="IdAlquiler">@alquiler.IdAlquiler</dd>
+
+                            <dt class="col-sm-4">Fecha</dt>
+                            <dd class="col-sm-8" id="FechaAlquiler">@alquiler.FechaAlquiler.ToString("dd/MM/yyyy")</dd>
+
+                            <dt class="col-sm-4">Método de pago</dt>
+                            <dd class="col-sm-8" id="MetodoPago">@alquiler.MetodoPago</dd>
+
+                            <dt class="col-sm-4">Precio total</dt>
+                            <dd class="col-sm-8" id="PrecioTotal">@PrecioTotal.ToString("0.00") €</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* Materiales alquilados *@
+        <h5>Materiales alquilados</h5>
+        <table class="table table-striped" id="TableOfMaterialesAlquilados">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Tipo de material</th>
+                    <th>Tipo de deporte</th>
+                    <th>Cantidad</th>
+                    <th>Precio / ud.</th>
+                    <th>Subtotal</th>
+                    <th>Descripción</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var m in alquiler.Materiales)
+                {
+                    <tr id="Material_@m.IdMaterial">
+                        <td>@m.NombreMaterial</td>
+                        <td>@m.TipoMaterial</td>
+                        <td>@m.TipoDeporte</td>
+                        <td>@m.Cantidad</td>
+                        <td>@m.Precio.ToString("0.00") €</td>
+                        <td>@((m.Precio * m.Cantidad).ToString("0.00")) €</td>
+                        <td>@m.Descripcion</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <button class="btn btn-primary" id="VolverInicio" @onclick='() => navigation.NavigateTo("/")'>
+            Volver al inicio
+        </button>
+    }
+</div>
+
+@code {
+    // Llega en la URL: /alquileres/detailalquiler?IdAlquiler=5
+    [SupplyParameterFromQuery] public int IdAlquiler { get; set; }
+
+    private AlquilerDetailDTO? alquiler;
+    private string? errorMessage;
+
+    // El GetAlquiler de la API no rellena PrecioTotal, así que se calcula con los materiales
+    private double PrecioTotal => alquiler?.Materiales.Sum(m => m.Precio * m.Cantidad) ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            alquiler = await apiservice.GetAlquilerAsync(IdAlquiler);
+        }
+        catch (ApiException ex)
+        {
+            errorMessage = ex.StatusCode == 404
+                ? $"No existe ningún alquiler con id {IdAlquiler}."
+                : "No se ha podido recuperar el alquiler.";
+        }
+    }
+}
