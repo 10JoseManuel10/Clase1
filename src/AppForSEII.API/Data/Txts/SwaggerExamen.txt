@@ -1,0 +1,79 @@
+=== DATOS PARA PROBAR EN SWAGGER (examen Sprint 2) ===
+
+------------------------------------------------------------
+1) CLASES DEPORTIVAS (mi CU-2)
+------------------------------------------------------------
+
+GET /api/ClaseDeportiva/GetClasesDeportivas
+idTipoDeporte: (vacio o 1)
+monitor: (vacio)
+fecha: 2027-02-15
+
+POST /api/ClaseDeportiva/CreateInscripcion   -> 201 (copiar el id)
+{
+  "nombreUsuario": "Elena",
+  "apellidosUsuario": "Navarro Martínez",
+  "dni": "12345678Z",
+  "telefono": "600123456",
+  "correo": "elena@uclm.es",
+  "metodoPago": 0,
+  "precioTotal": 0,
+  "datosPago": "600123456",
+  "fechaInscripcion": "2026-12-17T08:15:00",
+  "clasesInscritas": [
+    {
+      "claseDeportivaId": 1,
+      "descripcion": "",
+      "tipoDeporte": "",
+      "monitor": "",
+      "fechaHora": "2027-02-15T18:00:00",
+      "plazasReservadas": 1,
+      "precio": 0,
+      "observaciones": "Prueba"
+    }
+  ]
+}
+
+GET /api/InscripcionClase/GetInscripcion
+id: (el id que devuelve el POST)  -> 200
+id: 99                            -> 404 (no existe)
+id: el del if del examen (ej. 501) -> 404 / 400
+
+Notas:
+- fechaInscripcion da igual: el POST guarda DateTime.Now.
+- La clase 1 tiene 15 plazas; si se acaban (400), usar claseDeportivaId 2 (30 plazas).
+- Fechas siempre con ceros: 2027-02-15T18:00:00 (no 2027-2-15).
+- Usar la seccion InscripcionClase, NO Inscripcion (esa es la de competiciones).
+
+------------------------------------------------------------
+2) COMPETICIONES (controlador Inscripcion)
+------------------------------------------------------------
+
+POST /api/Inscripcion/CreateInscripcion   -> 201 (copiar el id)
+{
+  "nombreUsuario": "Elena",
+  "apellidosUsuario": "Navarro Martínez",
+  "dni": "12345678Z",
+  "telefono": "600123456",
+  "correo": "elena@uclm.es",
+  "metodoPago": "Bizum",
+  "datosPago": "600123456",
+  "fechaInscripcion": "2026-12-17T08:15:00",
+  "competiciones": [
+    {
+      "id": 1,
+      "nombre": "",
+      "tipoDeporte": "",
+      "fecha": "2026-11-15T00:00:00",
+      "precio": 0,
+      "observaciones": "Ninguna"
+    }
+  ]
+}
+
+GET /api/Inscripcion/GetInscripcion
+id: (el id que devuelve el POST) -> 200
+
+Notas:
+- fechaInscripcion tiene que ser HOY o posterior (si no, 400).
+- No usar la competicion 4 (0 plazas).
